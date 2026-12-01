@@ -25,6 +25,38 @@ import sampleUploadDocument from '../fixtures/sampleUploadDocument.js'
 // download event API, so no equivalent cleanup is needed here.
 
 test.describe('SecvisogramPage', () => {
+  test.describe('keyboard shortcuts', () => {
+    test('act on key events anywhere in the document', async ({ page }) => {
+      await page.route(
+        '/.well-known/appspecific/de.bsi.secvisogram.json',
+        (route) => route.fulfill({ status: 404, json: {} }),
+      )
+      await page.goto('?tab=EDITOR')
+      await expect(page.getByTestId('new_document_button')).toBeVisible()
+      // Capturing, because handled keys do not propagate to the bubble phase.
+      await page.evaluate(() => {
+        const events: KeyboardEvent[] = []
+        ;(window as any).__keydownEvents = events
+        window.addEventListener('keydown', (e) => events.push(e), true)
+      })
+
+      await page.keyboard.press('Control+2')
+      await expect(page.getByTestId('tab_button-SOURCE')).toHaveClass(
+        /bg-slate-900/,
+      )
+
+      await page.keyboard.press('Control+o')
+      await expect(page.getByTestId('new_document_dialog')).toBeVisible()
+      expect(
+        await page.evaluate(() =>
+          ((window as any).__keydownEvents as KeyboardEvent[])
+            .filter((e) => e.key === 'o')
+            .map((e) => e.defaultPrevented),
+        ),
+      ).toEqual([true])
+    })
+  })
+
   test.describe('csaf version selection', () => {
     test('requires confirmation before switching to v2.1 beta', async ({
       page,

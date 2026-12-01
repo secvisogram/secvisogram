@@ -66,6 +66,63 @@ const eventsOf = (page: Page, type: EditorEvent['type']) =>
     type,
   )
 
+/**
+ * Records every keydown on the host page. The listener is a capturing one on
+ * `window`, so that it sees the event even if the editor stops its
+ * propagation, and `defaultPrevented` is only read once the event has been
+ * fully dispatched.
+ */
+async function recordKeydowns(page: Page) {
+  await page.evaluate(() => {
+    const events: KeyboardEvent[] = []
+    ;(window as any).__keydownEvents = events
+    window.addEventListener('keydown', (event) => events.push(event), true)
+  })
+}
+
+const keydownCount = (page: Page) =>
+  page.evaluate(() => (window as any).__keydownEvents.length as number)
+
+const lastKeydownWasPrevented = (page: Page) =>
+  page.evaluate(() => {
+    const event = (window as any).__keydownEvents.at(-1) as
+      KeyboardEvent | undefined
+    return event?.defaultPrevented
+  })
+
+/** Presses `combination` and reports whether its keydown was prevented. */
+async function isDefaultPrevented(page: Page, combination: string) {
+  const before = await keydownCount(page)
+  await page.keyboard.press(combination)
+  expect(await keydownCount(page), `${combination} keydown`).toBeGreaterThan(
+    before,
+  )
+  // The last keydown of a combination is its non-modifier key.
+  return (await lastKeydownWasPrevented(page)) === true
+}
+
+/** Every default key binding, written the way Playwright presses it. */
+const boundKeyCombinations = [
+  'Control+s',
+  'Control+Alt+v',
+  'Control+Alt+e',
+  'Control+o',
+  'Control+e',
+  'Control+Shift+E',
+  'Control+p',
+  'Control+Alt+p',
+  'Control+1',
+  'Control+2',
+  'Control+3',
+  'Control+4',
+  'Control+Shift+1',
+  'Control+Shift+2',
+  'Control+Shift+3',
+  'Control+Shift+4',
+  'Control+Shift+5',
+  'F8',
+]
+
 const readDoc = (editor: Locator) =>
   editor.evaluate((element) => JSON.parse(JSON.stringify((element as any).doc)))
 
@@ -180,6 +237,107 @@ test.describe('<secvisogram-editor> contract', () => {
     expect(localeRequests).toContain(`${basePath}/locales/de/translation.json`)
   })
 
+  test.describe('keyboard shortcuts', () => {
+    const editorTabIsActive = (editor: Locator, tab: string) =>
+      expect(editor.getByTestId(`tab_button-${tab}`)).toHaveClass(
+        /bg-slate-900/,
+      )
+
+    test('ignores key events from outside the editor', async ({ page }) => {
+      const { editor } = await openEditor(page)
+      // The empty array is pruned if an editor shortcut acts on the document.
+      const doc = {
+        document: {
+          category: 'csaf_base',
+          csaf_version: '2.0',
+          title: 'Hosted advisory',
+          notes: [],
+        },
+      }
+      await writeDoc(editor, doc)
+      await expect.poll(() => readDoc(editor)).toEqual(doc)
+      await page.evaluate(() => {
+        const input = document.createElement('input')
+        input.id = 'host-input'
+        document.body.prepend(input)
+        input.focus()
+      })
+      await recordKeydowns(page)
+
+      for (const combination of boundKeyCombinations) {
+        expect(
+          await isDefaultPrevented(page, combination),
+          `${combination} is default-prevented`,
+        ).toBe(false)
+      }
+
+      await editorTabIsActive(editor, 'EDITOR')
+      await expect(editor.getByTestId('export_document_dialog')).toHaveCount(0)
+      expect(await readDoc(editor)).toEqual(doc)
+      expect(await eventsOf(page, 'csaf-change')).toEqual([])
+    })
+
+    test('still reacts to key events from inside the editor', async ({
+      page,
+    }) => {
+      const { editor } = await openEditor(page)
+      await recordKeydowns(page)
+      const titleInput = await openDocumentSection(editor)
+      await titleInput.focus()
+
+      expect(await isDefaultPrevented(page, 'Control+2')).toBe(true)
+      await editorTabIsActive(editor, 'SOURCE')
+
+      await editor.getByTestId('tab_button-EDITOR').focus()
+      expect(await isDefaultPrevented(page, 'Control+Alt+e')).toBe(true)
+      await expect(editor.getByTestId('export_document_dialog')).toBeVisible()
+    })
+
+    test('acts on the validate shortcut inside the editor if a validatorUrl is set', async ({
+      page,
+    }) => {
+      const validatorUrl = 'https://validator.example.test'
+      await page.route(`${validatorUrl}/api/v1/validate`, (route) =>
+        route.fulfill({
+          headers: {
+            'access-control-allow-origin': '*',
+            'access-control-allow-headers': '*',
+          },
+          json: { isValid: true, tests: [] },
+        }),
+      )
+      const { editor } = await openEditor(page)
+      await editor.evaluate((element, url) => {
+        ;(element as any).validatorUrl = url
+      }, validatorUrl)
+      // The binding is registered by the render that shows the button.
+      await expect(editor.getByTestId('validate_button')).toBeVisible()
+      await recordKeydowns(page)
+      await (await openDocumentSection(editor)).focus()
+
+      expect(await isDefaultPrevented(page, 'Control+Alt+v')).toBe(true)
+    })
+
+    test('releases the shortcuts when the element is removed from the page', async ({
+      page,
+    }) => {
+      const { editor } = await openEditor(page)
+      await recordKeydowns(page)
+      await (await openDocumentSection(editor)).focus()
+      expect(await isDefaultPrevented(page, 'Control+2')).toBe(true)
+
+      await editor.evaluate((element) => element.remove())
+
+      await expect.poll(() => isDefaultPrevented(page, 'Control+2')).toBe(false)
+      for (const combination of boundKeyCombinations) {
+        expect(
+          await isDefaultPrevented(page, combination),
+          `${combination} is default-prevented`,
+        ).toBe(false)
+      }
+    })
+  })
+
   test.describe('embedded restrictions', () => {
     test('locks the tracking fields', async ({ page }) => {
       const { editor } = await openEditor(page)
@@ -291,7 +449,10 @@ test.describe('<secvisogram-editor> contract', () => {
       ).toBeVisible()
       await expect(editor.getByTestId('new_document_button')).toHaveCount(0)
 
-      await page.keyboard.press('Control+o')
+      await recordKeydowns(page)
+      await (await openDocumentSection(editor)).focus()
+
+      expect(await isDefaultPrevented(page, 'Control+o')).toBe(false)
 
       await expect(editor.getByTestId('new_document_dialog')).toHaveCount(0)
       expect(externalRequests).toEqual([])
@@ -302,10 +463,11 @@ test.describe('<secvisogram-editor> contract', () => {
     }) => {
       const { editor, externalRequests } = await openEditor(page)
       await writeDoc(editor, csafDocument('2.0', 'Hosted advisory'))
-      await openDocumentSection(editor)
+      await recordKeydowns(page)
+      await (await openDocumentSection(editor)).focus()
 
-      await page.keyboard.press('Control+s')
-      await page.keyboard.press('Control+Alt+v')
+      expect(await isDefaultPrevented(page, 'Control+s')).toBe(false)
+      expect(await isDefaultPrevented(page, 'Control+Alt+v')).toBe(false)
 
       await expect(editor.getByTestId('submit_version')).toHaveCount(0)
       await expect(editor.getByTestId('error_toast_message')).toHaveCount(0)

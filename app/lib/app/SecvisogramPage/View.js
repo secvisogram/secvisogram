@@ -727,6 +727,23 @@ function View({
     return { summary: prefilledSummary, legacyVersion: prefilledLegacyVersion }
   }
 
+  const allKeyBindings = appConfig?.keyBindings
+    ? Object.values(appConfig.keyBindings)
+    : []
+
+  /**
+   * Key bindings an embedded editor acts on. New (there is no New Document
+   * flow), Save (persistence is up to the host) and Validate without a
+   * validator service are left to the browser and the host page.
+   */
+  const embeddedKeyBindings = allKeyBindings.filter(
+    (keyName) =>
+      keyName !== appConfig.keyBindings.keyNew &&
+      keyName !== appConfig.keyBindings.keySave &&
+      (keyName !== appConfig.keyBindings.keyValidate ||
+        Boolean(appConfig.validatorUrl)),
+  )
+
   /**
    * handles the key down event
    *
@@ -818,10 +835,27 @@ function View({
    * Get all possible key bindings concatenated with ','
    */
   function getAllKeybindings() {
-    return appConfig?.keyBindings
-      ? Object.values(appConfig.keyBindings).join(',')
-      : ''
+    return (host ? embeddedKeyBindings : allKeyBindings).join(',')
   }
+
+  const editorRootRef = React.useRef(
+    /** @type {HTMLDivElement | null} */ (null),
+  )
+
+  /**
+   * Embedded editors only react to key events that originate inside their own
+   * shadow root. The events are retargeted to the custom element on
+   * `document`, so the composed path is what tells them apart.
+   */
+  const acceptKeyEvent = React.useCallback(
+    /** @param {KeyboardEvent} event */
+    (event) => {
+      if (!host) return true
+      const root = editorRootRef.current?.getRootNode()
+      return Boolean(root && event.composedPath().includes(root))
+    },
+    [host],
+  )
 
   const documentEditor = React.useMemo(
     /**
@@ -919,11 +953,10 @@ function View({
             <Hotkeys
               keyName={getAllKeybindings()}
               onKeyDown={keyDownHandler}
-              filter={() => {
-                return true
-              }}
+              filter={acceptKeyEvent}
             >
               <div
+                ref={editorRootRef}
                 className="mx-auto w-full h-full grid grid-cols-[1fr_auto] grid-rows-[53px_36px_minmax(0,1fr)]"
                 tabIndex={0}
               >
