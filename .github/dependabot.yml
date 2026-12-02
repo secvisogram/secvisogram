@@ -2,22 +2,34 @@
 
 version: 2
 updates:
-  - package-ecosystem: 'npm'
-    directory: '/app'
+  - package-ecosystem: "npm"
+    directory: "/"
     schedule:
-      interval: 'daily'
-    open-pull-requests-limit: 5
-    allow:
-      - dependency-type: 'production'
+      interval: "weekly"
+    cooldown:
+      default-days: 3
+      semver-major-days: 30
     groups:
-      npm-dependencies:
-        patterns:
-          - '*'
-  - package-ecosystem: 'docker'
-    directory: '/'
+      npm-production-dependencies:
+        applies-to: version-updates
+        dependency-type: "production"
+        update-types:
+          - "minor"
+          - "patch"
+      npm-development-dependencies:
+        applies-to: version-updates
+        dependency-type: "development"
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "docker"
+    directory: "/"
     schedule:
-      interval: 'daily'
+      interval: "daily"
     groups:
       docker-images:
         patterns:
-          - '*'
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
