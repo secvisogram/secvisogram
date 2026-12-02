@@ -6,8 +6,8 @@ import prettier from 'prettier'
 
 const { metaData, jsonSchema } = uiSchemas['v2.1']
 
-/** @typedef {import('./cvss-v2.0.json')} CVSS2JSONSchema */
-/** @typedef {import('./csaf_2_1/cvss-v4.0.json')} CVSS4JSONSchema */
+/** @typedef {typeof import('./cvss-v2.0.json')} CVSS2JSONSchema */
+/** @typedef {typeof import('./csaf_2_1/cvss-v4.0.json')} CVSS4JSONSchema */
 
 const defs = /** @type {import('./csaf_2_1/types.js').Defs} */ (
   jsonSchema.$defs
@@ -163,6 +163,20 @@ function convertSchema(subschema, defs, path) {
       ...resolvedSchema,
       title: subschema.title ?? resolvedSchema.title,
       description: subschema.description ?? resolvedSchema.description,
+    }
+  }
+
+  if ('anyOf' in subschema || 'oneOf' in subschema) {
+    const variants = 'anyOf' in subschema ? subschema.anyOf : subschema.oneOf
+    const resolvedVariants = variants.map((variant) =>
+      convertSchema(variant, defs, path),
+    )
+    // The form editor renders a single editor per field, so only the first
+    // variant determines the generated UI schema.
+    return {
+      ...resolvedVariants[0],
+      title: subschema.title ?? resolvedVariants[0].title,
+      description: subschema.description ?? resolvedVariants[0].description,
     }
   }
 

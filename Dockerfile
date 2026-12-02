@@ -1,5 +1,5 @@
 # 1. Builder image
-FROM node:24-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8 AS compile-image
+FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS compile-image
 
  # install git
 RUN apk update; \
@@ -21,6 +21,6 @@ RUN npm ci && \
     npm run build
 
 # start secvisogram in docker
-FROM nginx:alpine@sha256:b2f80f8f88146b0772fdcc7d92cea621aa8c2889fa8d07ed61d4884fcea53e09
+FROM nginx:1.31-alpine@sha256:0563c36f94a6d3ec3584161b77859f740f7e20b4853f52c796a864ce6908e8ea
 # configure access to csaf-validator-service on localhost
 COPY --from=compile-image  /work/app/dist /usr/share/nginx/html
