@@ -3,7 +3,10 @@
 version: 2
 updates:
   - package-ecosystem: 'npm'
-    directory: '/'
+    directories:
+      - '/'
+      - '/bin'
+      - '/app'
     schedule:
       interval: 'daily'
     cooldown:
