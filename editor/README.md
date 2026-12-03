@@ -34,7 +34,6 @@ The editor runs under a strict policy. The values below were measured with Chrom
 - client validation, and remote validation against a `validatorUrl`
 - loading a CSAF 2.1 document
 - switching `locale`
-- exporting CSAF JSON, stripped CSAF JSON, HTML and PDF
 
 When the page and the asset tree share an origin:
 
@@ -122,4 +121,4 @@ The editor's shortcuts only act while keyboard focus is inside the editor. Key p
 
 ### Unsaved changes
 
-The editor does not register a `beforeunload` handler and does not set `window.IS_MODIFIED`. The host owns the unsaved-changes prompt. Track edits through `csaf-change` or by reading `doc`.
+The editor does not register a `beforeunload` handler. The host owns the unsaved-changes prompt. Track edits through `csaf-change` or by reading `doc`.
