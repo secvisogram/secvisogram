@@ -31,6 +31,7 @@ The host owns the document lifecycle, so the embedded editor restricts the featu
 - The tracking fields (`document.tracking.id`, the revision-history `date`, `legacy_version`, `number` and `summary`, and the generator engine `name` and `version`) are read-only. The host CMS owns their values.
 - Revision-history entries can be neither added nor deleted.
 - The export dialog does not show the "unsaved file" notice.
+- The editor registers no `beforeunload` handler and does not set `window.IS_MODIFIED`. The host decides whether leaving the page needs a confirmation. Observe edits through `csaf-change` or the `doc` getter.
 - **New** is not offered, neither as a button nor through its hotkey (`keyBindings.keyNew`, default `ctrl+o`). Load content through `doc` instead. If `doc` is omitted, the editor starts on its empty initial document. Opening files or URLs inside the editor is not available. The JSON tab and the form can still be used for editing.
 
 See the [embedding contract](https://github.com/secvisogram/csaf-cms-frontend/blob/main/docs/embedding-contract.md) for the element's properties and events.
