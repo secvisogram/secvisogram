@@ -133,6 +133,34 @@ test.describe('<secvisogram-editor> contract', () => {
       })
   })
 
+  test('leaves the document lifecycle to the host after an edit', async ({
+    page,
+  }) => {
+    const dialogs: string[] = []
+    page.on('dialog', (dialog) => {
+      dialogs.push(dialog.type())
+      return dialog.accept()
+    })
+    const { editor } = await openEditor(page)
+    await writeDoc(editor, csafDocument('2.0', 'Hosted advisory'))
+    const titleInput = await openDocumentSection(editor)
+    await titleInput.fill('Edited advisory')
+    await expect
+      .poll(async () => (await readDoc(editor)).document.title)
+      .toEqual('Edited advisory')
+
+    expect(await page.evaluate(() => 'IS_MODIFIED' in window)).toBe(false)
+    expect(
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event('beforeunload', { cancelable: true })),
+      ),
+    ).toBe(true)
+
+    await page.reload()
+    await expect(editor.getByText(translation.menu.formEditor)).toBeVisible()
+    expect(dialogs).toEqual([])
+  })
+
   test('asks for confirmation before loading a CSAF 2.1 document', async ({
     page,
   }) => {
