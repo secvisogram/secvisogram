@@ -1,3 +1,4 @@
+import { t } from 'i18next'
 import React from 'react'
 import {
   enrichDocumentV2_0,
@@ -19,23 +20,36 @@ export default function PreviewTab({ doc, schemaVersion }) {
   /** @type {React.MutableRefObject<HTMLIFrameElement | null>} */
   const iframeRef = React.useRef(null)
   const [showRendered, setShowRendered] = React.useState(true)
-  const html = React.useMemo(() => {
-    const { document: enrichedDoc } =
-      schemaVersion === 'v2.1'
-        ? enrichDocumentV2_1(doc)
-        : enrichDocumentV2_0(doc)
-    const parsedDoc = renderMarkdown(enrichedDoc)
-    return schemaVersion === 'v2.1'
-      ? HTMLTemplate2_1({ document: parsedDoc })
-      : HTMLTemplate2_0({ document: parsedDoc })
+  const preview = React.useMemo(() => {
+    // A document that is not shaped like CSAF can make the rendering throw.
+    try {
+      const { document: enrichedDoc } =
+        schemaVersion === 'v2.1'
+          ? enrichDocumentV2_1(doc)
+          : enrichDocumentV2_0(doc)
+      const parsedDoc = renderMarkdown(enrichedDoc)
+      return {
+        html:
+          schemaVersion === 'v2.1'
+            ? HTMLTemplate2_1({ document: parsedDoc })
+            : HTMLTemplate2_0({ document: parsedDoc }),
+        error: null,
+      }
+    } catch (error) {
+      return {
+        html: null,
+        error: error instanceof Error ? error.message : String(error),
+      }
+    }
   }, [doc, schemaVersion])
+  const { html } = preview
 
   /**
    * Updates the content of the preview iframe.
    */
   React.useEffect(() => {
     const contentDocument = iframeRef.current?.contentDocument
-    if (!contentDocument) return
+    if (!contentDocument || html === null) return
 
     const blurIframe = () => {
       iframeRef.current?.blur()
@@ -61,7 +75,12 @@ export default function PreviewTab({ doc, schemaVersion }) {
   return (
     <div className="preview-html flex h-full mr-3 bg-white">
       <div className="p-3 w-full">
-        {showRendered ? (
+        {preview.error !== null ? (
+          <div className="p-3 text-red-600" data-testid="preview_error">
+            <p>{t('preview.notAvailable')}</p>
+            <p className="text-sm">{preview.error}</p>
+          </div>
+        ) : showRendered ? (
           <div className="relative h-full">
             <iframe
               id="preview"

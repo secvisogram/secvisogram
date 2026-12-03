@@ -32,6 +32,17 @@ class SecvisogramEditor extends HTMLElement {
     this.mountPoint = document.createElement('div')
     this.mountPoint.style.height = '100%'
     this.shadow.append(this.mountPoint)
+    // Monaco listens for `mousemove` on the document to find out whether the
+    // mouse has left the editor. It does so by checking if the event target is
+    // inside the editor. Outside of the shadow root the target is the retargeted
+    // host element, so every move looks like a leave and Monaco hides its
+    // hover. Hence these events do not leave the shadow root.
+    this.shadow.addEventListener('mousemove', (event) => {
+      const origin = event.composedPath()[0]
+      if (origin instanceof Element && origin.closest('.monaco-editor')) {
+        event.stopPropagation()
+      }
+    })
     /** @type {import('react-dom/client').Root | null} */
     this.root = null
     this.host = this.#createHost()

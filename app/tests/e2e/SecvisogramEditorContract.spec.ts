@@ -678,15 +678,9 @@ test.describe('<secvisogram-editor> contract', () => {
       })
     }
 
-    const nullReason =
-      'Switching tabs throws, because pruneEmpty cannot handle null.'
-    for (const [name, doc, reason] of [
-      [
-        'a document that is a string',
-        { document: 'x' },
-        'The preview crashes the whole editor.',
-      ],
-      ['a document that is null', { document: null }, nullReason],
+    for (const [name, doc] of [
+      ['a document that is a string', { document: 'x' }],
+      ['a document that is null', { document: null }],
       [
         'tracking that is null',
         {
@@ -697,11 +691,9 @@ test.describe('<secvisogram-editor> contract', () => {
             tracking: null,
           },
         },
-        nullReason,
       ],
     ] as const) {
       test(`stays usable with ${name}`, async ({ page }) => {
-        test.fail(true, reason)
         const { editor, pageErrors } = await openEditor(page)
 
         await writeDoc(editor, doc)
@@ -709,6 +701,23 @@ test.describe('<secvisogram-editor> contract', () => {
         await expectEditorUsable(page, editor, pageErrors)
       })
     }
+
+    test('says that a document that is a string has no preview', async ({
+      page,
+    }) => {
+      const { editor } = await openEditor(page)
+      await writeDoc(editor, { document: 'x' })
+
+      await editor.getByTestId('tab_button-PREVIEW').click()
+
+      await expect(editor.getByTestId('preview_error')).toContainText(
+        translation.preview.notAvailable,
+      )
+      await editor.getByTestId('tab_button-EDITOR').click()
+      await expect(editor.getByTestId('tab_button-EDITOR')).toHaveClass(
+        /bg-slate-900/,
+      )
+    })
 
     test('loads a very large document and keeps reporting edits', async ({
       page,
@@ -838,7 +847,6 @@ test.describe('<secvisogram-editor> contract', () => {
     test('shows the validation errors when hovering a marked line', async ({
       page,
     }) => {
-      test.fail(true, 'Monaco shows no hover widget inside the shadow root.')
       const { editor } = await openEditor(page)
       await openDocumentInJsonTab(page, editor, doc)
 
@@ -852,6 +860,44 @@ test.describe('<secvisogram-editor> contract', () => {
       await expect(editor.locator('.monaco-hover:not(.hidden)')).toContainText(
         "must have required property 'publisher'",
       )
+    })
+
+    test('hides the hover again once the mouse leaves the editor', async ({
+      page,
+    }) => {
+      const { editor } = await openEditor(page)
+      await openDocumentInJsonTab(page, editor, doc)
+      const token = editor
+        .locator('.view-line', { hasText: '"csaf_version"' })
+        .getByText('"csaf_version"')
+      const box = (await token.boundingBox())!
+      await page.mouse.move(box.x + 5, box.y + box.height / 2)
+      await page.mouse.move(box.x + 15, box.y + box.height / 2, { steps: 10 })
+      await expect(editor.locator('.monaco-hover:not(.hidden)')).toBeVisible()
+
+      await page.mouse.move(box.x + 15, 700, { steps: 10 })
+
+      await expect(editor.locator('.monaco-hover:not(.hidden)')).toHaveCount(0)
+    })
+
+    test('lets the host page see mouse moves outside of the editor', async ({
+      page,
+    }) => {
+      const { editor } = await openEditor(page)
+      await openDocumentInJsonTab(page, editor, doc)
+      await page.evaluate(() => {
+        const moves: string[] = []
+        ;(window as any).__mouseMoves = moves
+        document.addEventListener('mousemove', (event) =>
+          moves.push((event.target as Element).tagName),
+        )
+      })
+
+      await editor.getByTestId('tab_button-PREVIEW').hover()
+
+      await expect
+        .poll(() => page.evaluate(() => (window as any).__mouseMoves))
+        .toContain('SECVISOGRAM-EDITOR')
     })
   })
 

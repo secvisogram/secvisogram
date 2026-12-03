@@ -32,5 +32,6 @@ The host owns the document lifecycle, so the embedded editor restricts the featu
 - Revision-history entries can be neither added nor deleted.
 - The export dialog does not show the "unsaved file" notice.
 - **New** is not offered, neither as a button nor through its hotkey (`keyBindings.keyNew`, default `ctrl+o`). Load content through `doc` instead. If `doc` is omitted, the editor starts on its empty initial document. Opening files or URLs inside the editor is not available. The JSON tab and the form can still be used for editing.
+- `mousemove` events over the JSON editor's text area do not bubble up to the host page, because the editor needs them to hide its hover. Listeners registered in the capture phase still see them.
 
 See the [embedding contract](https://github.com/secvisogram/csaf-cms-frontend/blob/main/docs/embedding-contract.md) for the element's properties and events.
