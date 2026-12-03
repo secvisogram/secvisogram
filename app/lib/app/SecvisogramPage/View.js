@@ -633,9 +633,11 @@ function View({
 
   /**
    * Prevents accidental loss of changes of the editor state
-   * (e.g. browser refresh).
+   * (e.g. browser refresh). An embedded editor leaves this to its host.
    */
   React.useEffect(() => {
+    if (host) return
+
     //
     // Enable the cypress test to wait the settling of the document
     //
@@ -654,7 +656,7 @@ function View({
     return () => {
       window.removeEventListener('beforeunload', handler)
     }
-  }, [originalValues, formValues])
+  }, [host, originalValues, formValues])
 
   /**
    * Reports the document the editor holds to the embedding page.
