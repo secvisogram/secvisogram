@@ -1,5 +1,6 @@
-import type { Locator, Page } from '@playwright/test'
+import type { Download, Locator, Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
+import { readFileSync } from 'node:fs'
 import translation from '../../locales/en/translation.json' with { type: 'json' }
 import { editorPackageOutput, serveEditor } from './helpers/serveEditor.js'
 
@@ -24,6 +25,8 @@ function csafDocument(version: '2.0' | '2.1', title: string) {
  */
 async function openEditor(page: Page, { search = '' } = {}) {
   const externalRequests: string[] = []
+  const pageErrors: string[] = []
+  page.on('pageerror', (error) => pageErrors.push(error.message))
   page.on('request', (request) => {
     const url = new URL(request.url())
     if (
@@ -54,7 +57,7 @@ async function openEditor(page: Page, { search = '' } = {}) {
     }
   })
 
-  return { editor, externalRequests }
+  return { editor, externalRequests, pageErrors }
 }
 
 const eventsOf = (page: Page, type: EditorEvent['type']) =>
@@ -135,6 +138,95 @@ async function openDocumentSection(editor: Locator) {
   await editor.getByTestId('menu_entry-/document').click()
   return editor.getByTestId('attribute-document-title').locator('input')
 }
+
+async function openDocumentInJsonTab(
+  page: Page,
+  editor: Locator,
+  doc: unknown,
+) {
+  await writeDoc(editor, doc)
+  await editor.getByTestId('tab_button-SOURCE').click()
+  await expect(
+    editor.locator('.monaco-editor .view-line').first(),
+  ).toBeVisible()
+  // The squiggles are set once the debounced validation has run.
+  await expect(editor.locator('.squiggly-error').first()).toBeVisible()
+}
+
+/** Whether the element is what the user hits at each of its corners. */
+const isNotClipped = (locator: Locator) =>
+  locator.evaluate((element) => {
+    const root = element.getRootNode() as ShadowRoot
+    const { left, right, top, bottom } = element.getBoundingClientRect()
+    return [
+      [left + 2, top + 2],
+      [right - 2, top + 2],
+      [left + 2, bottom - 2],
+      [right - 2, bottom - 2],
+    ].every(([x, y]) => element.contains(root.elementFromPoint(x, y)))
+  })
+
+const readDownload = async (download: Download) =>
+  readFileSync(await download.path(), 'utf-8')
+
+/**
+ * Exports an invalid document, which asks for a confirmation first. Returns
+ * the pending download.
+ */
+async function exportAs(editor: Locator, page: Page, format: string) {
+  await editor.getByTestId('new_export_document_button').click()
+  await editor.getByTestId(`export_document-${format}_selector_button`).click()
+  const download = page.waitForEvent('download')
+  await editor.getByTestId('export_document-export_document_button').click()
+  await editor.getByTestId('alert-confirm_button').click()
+  return download
+}
+
+/**
+ * Counts the listeners that are registered on `window` and `document`, per
+ * event type and capture flag, as `window.__listenerCounts()`.
+ */
+async function countListeners(page: Page) {
+  await page.addInitScript(() => {
+    const registered = new Map<string, Set<unknown>>()
+    const keyOf = (target: unknown, type: string, options: unknown) => {
+      const capture =
+        typeof options === 'boolean' ? options : !!(options as any)?.capture
+      return `${target === window ? 'window' : 'document'}:${type}:${capture}`
+    }
+    const { addEventListener, removeEventListener } = EventTarget.prototype
+    EventTarget.prototype.addEventListener = function (
+      type,
+      listener,
+      options,
+    ) {
+      if (this === window || this === document) {
+        const key = keyOf(this, type, options)
+        registered.set(key, (registered.get(key) ?? new Set()).add(listener))
+      }
+      return addEventListener.call(this, type, listener, options)
+    }
+    EventTarget.prototype.removeEventListener = function (
+      type,
+      listener,
+      options,
+    ) {
+      if (this === window || this === document) {
+        registered.get(keyOf(this, type, options))?.delete(listener)
+      }
+      return removeEventListener.call(this, type, listener, options)
+    }
+    ;(window as any).__listenerCounts = () =>
+      Object.fromEntries(
+        [...registered].map(([key, listeners]) => [key, listeners.size]),
+      )
+  })
+}
+
+const listenerCounts = (page: Page) =>
+  page.evaluate(
+    () => (window as any).__listenerCounts() as Record<string, number>,
+  )
 
 test.describe('<secvisogram-editor> contract', () => {
   test('does not fetch app configuration or call the CMS backend', async ({
@@ -557,6 +649,510 @@ test.describe('<secvisogram-editor> contract', () => {
         editor.getByText(translation.exportModal.unsavedFileExportOnlyLocal),
       ).toHaveCount(0)
       expect(externalRequests).toEqual([])
+    })
+  })
+
+  test.describe('host-supplied documents', () => {
+    /** Visits every tab, opens and closes the export dialog. */
+    async function expectEditorUsable(
+      page: Page,
+      editor: Locator,
+      pageErrors: string[],
+    ) {
+      for (const tab of ['SOURCE', 'PREVIEW', 'EDITOR']) {
+        await editor.getByTestId(`tab_button-${tab}`).click()
+        await expect(editor.getByTestId(`tab_button-${tab}`)).toHaveClass(
+          /bg-slate-900/,
+        )
+      }
+      await editor.getByTestId('new_export_document_button').click()
+      await expect(editor.getByTestId('export_document_dialog')).toBeVisible()
+      await editor.getByTestId('export_document-cancel_button').click()
+      await expect(editor.getByTestId('export_document_dialog')).toBeHidden()
+      await expect(
+        editor.getByText(translation.errorScreen.anErrorOccurred),
+      ).toHaveCount(0)
+      expect(pageErrors).toEqual([])
+    }
+
+    for (const [name, doc] of [
+      ['an empty object', {}],
+      ['an empty array', []],
+      [
+        'an object without a document key',
+        { vulnerabilities: [{ title: 'x' }] },
+      ],
+      [
+        'a csaf_version the editor does not know',
+        {
+          document: { category: 'csaf_base', csaf_version: '9.9', title: 'x' },
+        },
+      ],
+      [
+        'a csaf_version that is not a string',
+        { document: { category: 'csaf_base', csaf_version: 2, title: 'x' } },
+      ],
+      ['a document without csaf_version', { document: { title: 'x' } }],
+    ] as const) {
+      test(`stays usable and hands back ${name}`, async ({ page }) => {
+        const { editor, pageErrors } = await openEditor(page)
+
+        await writeDoc(editor, doc)
+
+        await expect.poll(() => readDoc(editor)).toEqual(doc)
+        await expectEditorUsable(page, editor, pageErrors)
+        expect(await readDoc(editor)).toEqual(doc)
+        expect(await eventsOf(page, 'csaf-change')).toEqual([])
+      })
+    }
+
+    for (const [name, doc] of [
+      ['a document that is a string', { document: 'x' }],
+      ['a document that is null', { document: null }],
+      [
+        'tracking that is null',
+        {
+          document: {
+            category: 'csaf_base',
+            csaf_version: '2.0',
+            title: 'x',
+            tracking: null,
+          },
+        },
+      ],
+    ] as const) {
+      test(`stays usable with ${name}`, async ({ page }) => {
+        const { editor, pageErrors } = await openEditor(page)
+
+        await writeDoc(editor, doc)
+
+        await expectEditorUsable(page, editor, pageErrors)
+      })
+    }
+
+    test('says that a document that is a string has no preview', async ({
+      page,
+    }) => {
+      const { editor } = await openEditor(page)
+      await writeDoc(editor, { document: 'x' })
+
+      await editor.getByTestId('tab_button-PREVIEW').click()
+
+      await expect(editor.getByTestId('preview_error')).toContainText(
+        translation.preview.notAvailable,
+      )
+      await editor.getByTestId('tab_button-EDITOR').click()
+      await expect(editor.getByTestId('tab_button-EDITOR')).toHaveClass(
+        /bg-slate-900/,
+      )
+    })
+
+    test('loads a very large document and keeps reporting edits', async ({
+      page,
+    }) => {
+      test.setTimeout(60_000)
+      const { editor } = await openEditor(page)
+      const doc = {
+        document: {
+          category: 'csaf_base',
+          csaf_version: '2.0',
+          title: 'Large advisory',
+          notes: Array.from({ length: 3000 }, (_, i) => ({
+            category: 'description',
+            text: `Note number ${i}. `.repeat(20),
+          })),
+        },
+      }
+
+      await writeDoc(editor, doc)
+
+      const titleInput = await openDocumentSection(editor)
+      await expect(titleInput).toHaveValue('Large advisory')
+      await expect
+        .poll(() => eventsOf(page, 'csaf-validate'), { timeout: 30_000 })
+        .not.toHaveLength(0)
+      await titleInput.fill('Edited large advisory')
+      await expect
+        .poll(async () => (await eventsOf(page, 'csaf-change')).length, {
+          timeout: 30_000,
+        })
+        .toBeGreaterThan(0)
+      expect((await readDoc(editor)).document.notes).toHaveLength(3000)
+
+      await editor.getByTestId('tab_button-SOURCE').click()
+      await expect(
+        editor.locator('.monaco-editor .view-line').first(),
+      ).toBeVisible()
+      await editor.getByTestId('tab_button-PREVIEW').click()
+      await expect(
+        editor.frameLocator('iframe#preview').locator('body'),
+      ).toContainText('Note number 2999.')
+    })
+  })
+
+  test.describe('JSON tab', () => {
+    const doc = {
+      document: {
+        title: 'x',
+        category: 'csaf_base',
+        csaf_version: '2.0',
+      },
+    }
+
+    test('reports typing as csaf-change', async ({ page }) => {
+      const { editor } = await openEditor(page)
+      await openDocumentInJsonTab(page, editor, doc)
+
+      await editor.locator('.view-line', { hasText: '"title"' }).click()
+      // Between the value and its closing quote, behind the trailing comma.
+      await page.keyboard.press('End')
+      await page.keyboard.press('ArrowLeft')
+      await page.keyboard.press('ArrowLeft')
+      await page.keyboard.type('yz')
+
+      await expect
+        .poll(async () => (await eventsOf(page, 'csaf-change')).at(-1))
+        .toMatchObject({ detail: { doc: { document: { title: 'xyz' } } } })
+      expect((await readDoc(editor)).document.title).toBe('xyz')
+    })
+
+    test('sorts the keys with the Sort button', async ({ page }) => {
+      const { editor } = await openEditor(page)
+      await openDocumentInJsonTab(page, editor, doc)
+
+      await editor.getByTestId('sort_document_button').click()
+
+      await expect
+        .poll(async () =>
+          Object.keys(
+            (await eventsOf(page, 'csaf-change')).at(-1)?.detail.doc.document ??
+              {},
+          ),
+        )
+        .toEqual(['category', 'csaf_version', 'title'])
+    })
+
+    test('jumps to the error chosen in the sidebar', async ({ page }) => {
+      const { editor } = await openEditor(page)
+      await openDocumentInJsonTab(page, editor, doc)
+
+      await editor.getByTestId('sideBar-ERRORS-button').click()
+      await editor
+        .getByTestId(/^error_card-\/document-/)
+        .first()
+        .click()
+
+      const cursor = editor.locator('.cursors-layer .cursor')
+      const documentLine = editor.locator('.view-line', {
+        hasText: '"document"',
+      })
+      await expect
+        .poll(async () => (await cursor.boundingBox())?.y)
+        .toBe((await documentLine.boundingBox())?.y)
+    })
+
+    test('offers "Set Sidebar Context" in the context menu', async ({
+      page,
+    }) => {
+      const { editor } = await openEditor(page)
+      await openDocumentInJsonTab(page, editor, doc)
+
+      await editor
+        .locator('.view-line', { hasText: '"category"' })
+        .getByText('"category"')
+        .click({ button: 'right' })
+      await expect(editor.getByText('Set Sidebar Context')).toBeVisible()
+      await page.keyboard.press('ArrowDown')
+      await page.keyboard.press('Enter')
+
+      await expect(
+        editor.getByText(
+          `${translation.sidebar.contextSpecificErrors} (/document/category):`,
+        ),
+      ).toBeVisible()
+    })
+
+    test('shows the validation errors when hovering a marked line', async ({
+      page,
+    }) => {
+      const { editor } = await openEditor(page)
+      await openDocumentInJsonTab(page, editor, doc)
+
+      const token = editor
+        .locator('.view-line', { hasText: '"csaf_version"' })
+        .getByText('"csaf_version"')
+      const box = (await token.boundingBox())!
+      await page.mouse.move(box.x + 5, box.y + box.height / 2)
+      await page.mouse.move(box.x + 15, box.y + box.height / 2, { steps: 10 })
+
+      await expect(editor.locator('.monaco-hover:not(.hidden)')).toContainText(
+        "must have required property 'publisher'",
+      )
+    })
+
+    test('hides the hover again once the mouse leaves the editor', async ({
+      page,
+    }) => {
+      const { editor } = await openEditor(page)
+      await openDocumentInJsonTab(page, editor, doc)
+      const token = editor
+        .locator('.view-line', { hasText: '"csaf_version"' })
+        .getByText('"csaf_version"')
+      const box = (await token.boundingBox())!
+      await page.mouse.move(box.x + 5, box.y + box.height / 2)
+      await page.mouse.move(box.x + 15, box.y + box.height / 2, { steps: 10 })
+      await expect(editor.locator('.monaco-hover:not(.hidden)')).toBeVisible()
+
+      await page.mouse.move(box.x + 15, 700, { steps: 10 })
+
+      await expect(editor.locator('.monaco-hover:not(.hidden)')).toHaveCount(0)
+    })
+
+    test('lets the host page see mouse moves outside of the editor', async ({
+      page,
+    }) => {
+      const { editor } = await openEditor(page)
+      await openDocumentInJsonTab(page, editor, doc)
+      await page.evaluate(() => {
+        const moves: string[] = []
+        ;(window as any).__mouseMoves = moves
+        document.addEventListener('mousemove', (event) =>
+          moves.push((event.target as Element).tagName),
+        )
+      })
+
+      await editor.getByTestId('tab_button-PREVIEW').hover()
+
+      await expect
+        .poll(() => page.evaluate(() => (window as any).__mouseMoves))
+        .toContain('SECVISOGRAM-EDITOR')
+    })
+  })
+
+  test.describe('Preview tab', () => {
+    const doc = csafDocument('2.0', 'Previewed advisory')
+
+    test('renders the document in an iframe', async ({ page }) => {
+      const { editor } = await openEditor(page)
+      await writeDoc(editor, doc)
+
+      await editor.getByTestId('tab_button-PREVIEW').click()
+
+      await expect(
+        editor.frameLocator('iframe#preview').locator('body'),
+      ).toContainText('Previewed advisory')
+    })
+
+    test('toggles to the HTML source', async ({ page }) => {
+      const { editor } = await openEditor(page)
+      await writeDoc(editor, doc)
+      await editor.getByTestId('tab_button-PREVIEW').click()
+      await expect(editor.locator('iframe#preview')).toBeVisible()
+
+      await editor.locator('label[for=toggleShowRendered]').first().click()
+
+      await expect(editor.locator('iframe#preview')).toHaveCount(0)
+      await expect(editor.locator('pre')).toContainText('<!DOCTYPE html>')
+      await expect(editor.locator('pre')).toContainText('Previewed advisory')
+    })
+  })
+
+  test.describe('export', () => {
+    const doc = {
+      document: {
+        category: 'csaf_base',
+        csaf_version: '2.0',
+        title: 'Exported advisory',
+        foo: 'not part of CSAF',
+      },
+    }
+
+    test('downloads the document as CSAF json', async ({ page }) => {
+      const { editor, externalRequests } = await openEditor(page)
+      await writeDoc(editor, doc)
+
+      const download = await exportAs(editor, page, 'csaf-json')
+
+      expect(JSON.parse(await readDownload(download))).toEqual(doc)
+      expect(externalRequests).toEqual([])
+    })
+
+    test('downloads the stripped CSAF json', async ({ page }) => {
+      const { editor, externalRequests } = await openEditor(page)
+      await writeDoc(editor, doc)
+
+      const download = await exportAs(editor, page, 'csaf-json-stripped')
+
+      const stripped = JSON.parse(await readDownload(download))
+      expect(stripped).not.toEqual(doc)
+      expect(stripped.document ?? {}).not.toHaveProperty('foo')
+      expect(externalRequests).toEqual([])
+    })
+
+    test('downloads the document as HTML', async ({ page }) => {
+      const { editor, externalRequests } = await openEditor(page)
+      await writeDoc(editor, doc)
+
+      const download = await exportAs(editor, page, 'html')
+
+      expect(download.suggestedFilename()).toMatch(/\.html$/)
+      const html = await readDownload(download)
+      expect(html).toMatch(/^<!DOCTYPE html>/i)
+      expect(html).toContain('Exported advisory')
+      expect(externalRequests).toEqual([])
+    })
+
+    test('prints the document from a hidden iframe as PDF', async ({
+      page,
+    }) => {
+      const { editor, externalRequests } = await openEditor(page)
+      await writeDoc(editor, doc)
+      await editor.getByTestId('new_export_document_button').click()
+      await editor.getByTestId('export_document-pdf_selector_button').click()
+      const iframe = editor.getByTestId('pdf_document_iframe')
+      await expect(iframe).toBeAttached()
+      await expect(iframe).toBeHidden()
+      await iframe.evaluate((element) => {
+        const printed: string[] = []
+        ;(window as any).__printed = printed
+        const frame = element as HTMLIFrameElement
+        frame.contentWindow!.print = () =>
+          printed.push(frame.contentDocument!.body.textContent ?? '')
+      })
+
+      await editor.getByTestId('export_document-export_document_button').click()
+
+      await expect
+        .poll(() => page.evaluate(() => (window as any).__printed))
+        .toEqual([expect.stringContaining('Exported advisory')])
+      expect(externalRequests).toEqual([])
+    })
+  })
+
+  test.describe('floating panels', () => {
+    const doc = {
+      document: {
+        category: 'csaf_base',
+        csaf_version: '2.0',
+        title: 'Advisory with a weakness',
+      },
+      vulnerabilities: [
+        { cwe: { id: 'CWE-79', name: 'Cross-site Scripting' } },
+      ],
+    }
+
+    // The editor clips to its own box, so a host gives it a height.
+    const openSizedEditor = async (page: Page) => {
+      const opened = await openEditor(page)
+      await opened.editor.evaluate((element) => {
+        element.style.height = '100vh'
+      })
+      return opened
+    }
+
+    test('shows the CWE search results inside the editor and lets the user pick one', async ({
+      page,
+    }) => {
+      const { editor } = await openSizedEditor(page)
+      await writeDoc(editor, doc)
+      await editor.getByTestId('menu_entry-/vulnerabilities').click()
+      await editor.getByTestId('menu_entry-/vulnerabilities/0').click()
+      await editor.getByTestId('menu_entry-/vulnerabilities/0/cwe').click()
+      const input = editor
+        .getByTestId('attribute-vulnerabilities-0-cwe-id')
+        .locator('input')
+
+      await input.fill('CWE-7')
+
+      const option = editor.getByRole('listbox').getByRole('option').first()
+      await expect(option).toBeVisible()
+      expect(await isNotClipped(editor.getByRole('listbox'))).toBe(true)
+      await input.press('Enter')
+
+      await expect(input).toHaveValue('CWE-7')
+      await expect
+        .poll(async () => (await eventsOf(page, 'csaf-change')).at(-1))
+        .toMatchObject({
+          detail: {
+            doc: { vulnerabilities: [{ cwe: { id: 'CWE-7' } }] },
+          },
+        })
+    })
+
+    test('renders dropdown options inside the editor, not on the host page', async ({
+      page,
+    }) => {
+      const { editor } = await openSizedEditor(page)
+      await writeDoc(editor, doc)
+      await openDocumentSection(editor)
+
+      await editor
+        .getByTestId('attribute-document-category')
+        .locator('input')
+        .click()
+
+      await expect(editor.getByRole('listbox')).toBeVisible()
+      expect(await isNotClipped(editor.getByRole('listbox'))).toBe(true)
+      expect(
+        await page.evaluate(
+          () => document.querySelectorAll('[role=listbox]').length,
+        ),
+      ).toBe(0)
+    })
+  })
+
+  test.describe('lifecycle', () => {
+    test('keeps the last document and registers no listener twice when the element is removed and added again', async ({
+      page,
+    }) => {
+      await countListeners(page)
+      const { editor } = await openEditor(page)
+      await writeDoc(editor, csafDocument('2.0', 'Lifecycle advisory'))
+      await (await openDocumentSection(editor)).fill('Edited before removal')
+      await expect
+        .poll(async () => (await readDoc(editor)).document.title)
+        .toBe('Edited before removal')
+      await expect
+        .poll(() => eventsOf(page, 'csaf-validate'))
+        .not.toHaveLength(0)
+      const changes = await eventsOf(page, 'csaf-change')
+      const reattach = async () => {
+        await page.evaluate(async () => {
+          const element = document.querySelector('secvisogram-editor')!
+          element.remove()
+          await new Promise((resolve) => setTimeout(resolve))
+          document.body.append(element)
+        })
+        await expect(
+          editor.getByTestId('new_export_document_button'),
+        ).toBeVisible()
+      }
+
+      // Both snapshots are taken on a freshly mounted editor.
+      await reattach()
+      const listeners = await listenerCounts(page)
+      expect(listeners['document:keydown:false']).toBeGreaterThan(0)
+      await reattach()
+      await reattach()
+      await reattach()
+      expect(await listenerCounts(page)).toEqual(listeners)
+
+      expect((await readDoc(editor)).document.title).toBe(
+        'Edited before removal',
+      )
+      const titleInput = await openDocumentSection(editor)
+      await expect(titleInput).toHaveValue('Edited before removal')
+      await recordKeydowns(page)
+      await titleInput.focus()
+      expect(await isDefaultPrevented(page, 'Control+2')).toBe(true)
+      await editor.getByTestId('tab_button-SOURCE').waitFor()
+      await page.evaluate(() => {
+        const input = document.createElement('input')
+        document.body.prepend(input)
+        input.focus()
+      })
+      expect(await isDefaultPrevented(page, 'Control+1')).toBe(false)
+      expect(await eventsOf(page, 'csaf-change')).toEqual(changes)
     })
   })
 

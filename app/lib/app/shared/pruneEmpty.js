@@ -12,7 +12,8 @@ export default function pruneEmpty(obj) {
     typeof obj === 'string' ||
     typeof obj === 'number' ||
     typeof obj === 'boolean' ||
-    obj === undefined
+    obj === undefined ||
+    obj === null
   )
     return obj
   if (Array.isArray(obj)) return obj.map((item) => pruneEmpty(item))

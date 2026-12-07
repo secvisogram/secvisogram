@@ -131,6 +131,10 @@ describe('Unit Test Functions', function () {
       // special cases for arrays with elements identified as empty
       [{ a: [{}] }, { a: [{}] }],
       [{ a: [''] }, { a: [''] }],
+      // null is not a value of CSAF, but a host may supply it
+      [{ a: null }, {}],
+      [{ a: { b: null } }, {}],
+      [{ a: [null] }, { a: [null] }],
     ]
     testData.forEach((data) => {
       const input = data[0]
