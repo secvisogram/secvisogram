@@ -100,7 +100,7 @@ Both events are dispatched on the element and do not bubble.
 
 The [embedding contract](https://github.com/secvisogram/csaf-cms-frontend/blob/main/docs/embedding-contract.md) of the CSAF CMS is the authoritative source for these properties and events.
 
-## Limits of the first release
+## Limitations
 
 - Use one `<secvisogram-editor>` per page. Instances share module-level state such as the language, generated IDs and keyboard handling, so a second editor interferes with the first.
 - Writing a CSAF 2.1 document to `doc` makes the editor ask the user to confirm the switch to the beta CSAF 2.1 version. If the user cancels, the previous document stays and no event fires, so the host cannot tell that the write was declined. Read `doc` back to find out what the editor holds.
@@ -114,6 +114,7 @@ The host owns the document lifecycle, so the embedded editor restricts the featu
 - Revision-history entries can be neither added nor deleted.
 - The export dialog does not show the "unsaved file" notice.
 - **New** is not offered, neither as a button nor through a hotkey. Load content through `doc` instead. If `doc` is omitted, the editor starts on its empty initial document. Opening files or URLs inside the editor is not available. The JSON tab and the form can still be used for editing.
+- `mousemove` events over the JSON editor's text area do not bubble up to the host page, because the editor needs them to hide its hover. Listeners registered in the capture phase still see them.
 
 ### Keyboard shortcuts
 
