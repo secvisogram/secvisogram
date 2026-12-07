@@ -409,6 +409,45 @@ test.describe('SecvisogramPage', () => {
     }
   })
 
+  test.describe('unsaved changes guard in standalone mode', () => {
+    test('prompts before leaving the page with unsaved changes', async ({
+      page,
+    }) => {
+      const dialogs: string[] = []
+      page.on('dialog', (dialog) => {
+        dialogs.push(dialog.type())
+        return dialog.accept()
+      })
+
+      await page.goto('?tab=EDITOR')
+      await page.locator('#csafVersionSelect').selectOption('v2.0')
+      expect(await page.evaluate(() => (window as any).IS_MODIFIED)).toBe(false)
+      expect(
+        await page.evaluate(() =>
+          window.dispatchEvent(new Event('beforeunload', { cancelable: true })),
+        ),
+      ).toBe(true)
+
+      await page.getByTestId('menu_entry-/document').click()
+      await page
+        .getByTestId('attribute-document-title')
+        .locator('input')
+        .fill('Edited title')
+
+      await expect
+        .poll(() => page.evaluate(() => (window as any).IS_MODIFIED))
+        .toBe(true)
+      expect(
+        await page.evaluate(() =>
+          window.dispatchEvent(new Event('beforeunload', { cancelable: true })),
+        ),
+      ).toBe(false)
+
+      await page.reload()
+      expect(dialogs).toEqual(['beforeunload'])
+    })
+  })
+
   test.describe('can create a minimal new document from URL in standalone mode', () => {
     const testDocURL = 'http://localhost:22222/test.json'
 
