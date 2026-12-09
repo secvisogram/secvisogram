@@ -25,6 +25,38 @@ import sampleUploadDocument from '../fixtures/sampleUploadDocument.js'
 // download event API, so no equivalent cleanup is needed here.
 
 test.describe('SecvisogramPage', () => {
+  test.describe('keyboard shortcuts', () => {
+    test('act on key events anywhere in the document', async ({ page }) => {
+      await page.route(
+        '/.well-known/appspecific/de.bsi.secvisogram.json',
+        (route) => route.fulfill({ status: 404, json: {} }),
+      )
+      await page.goto('?tab=EDITOR')
+      await expect(page.getByTestId('new_document_button')).toBeVisible()
+      // Capturing, because handled keys do not propagate to the bubble phase.
+      await page.evaluate(() => {
+        const events: KeyboardEvent[] = []
+        ;(window as any).__keydownEvents = events
+        window.addEventListener('keydown', (e) => events.push(e), true)
+      })
+
+      await page.keyboard.press('Control+2')
+      await expect(page.getByTestId('tab_button-SOURCE')).toHaveClass(
+        /bg-slate-900/,
+      )
+
+      await page.keyboard.press('Control+o')
+      await expect(page.getByTestId('new_document_dialog')).toBeVisible()
+      expect(
+        await page.evaluate(() =>
+          ((window as any).__keydownEvents as KeyboardEvent[])
+            .filter((e) => e.key === 'o')
+            .map((e) => e.defaultPrevented),
+        ),
+      ).toEqual([true])
+    })
+  })
+
   test.describe('csaf version selection', () => {
     test('requires confirmation before switching to v2.1 beta', async ({
       page,
@@ -375,6 +407,45 @@ test.describe('SecvisogramPage', () => {
         )
       })
     }
+  })
+
+  test.describe('unsaved changes guard in standalone mode', () => {
+    test('prompts before leaving the page with unsaved changes', async ({
+      page,
+    }) => {
+      const dialogs: string[] = []
+      page.on('dialog', (dialog) => {
+        dialogs.push(dialog.type())
+        return dialog.accept()
+      })
+
+      await page.goto('?tab=EDITOR')
+      await page.locator('#csafVersionSelect').selectOption('v2.0')
+      expect(await page.evaluate(() => (window as any).IS_MODIFIED)).toBe(false)
+      expect(
+        await page.evaluate(() =>
+          window.dispatchEvent(new Event('beforeunload', { cancelable: true })),
+        ),
+      ).toBe(true)
+
+      await page.getByTestId('menu_entry-/document').click()
+      await page
+        .getByTestId('attribute-document-title')
+        .locator('input')
+        .fill('Edited title')
+
+      await expect
+        .poll(() => page.evaluate(() => (window as any).IS_MODIFIED))
+        .toBe(true)
+      expect(
+        await page.evaluate(() =>
+          window.dispatchEvent(new Event('beforeunload', { cancelable: true })),
+        ),
+      ).toBe(false)
+
+      await page.reload()
+      expect(dialogs).toEqual(['beforeunload'])
+    })
   })
 
   test.describe('can create a minimal new document from URL in standalone mode', () => {

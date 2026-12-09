@@ -3,10 +3,36 @@
 version: 2
 updates:
   - package-ecosystem: 'npm'
-    directory: '/app'
+    directories:
+      - '/'
+      - '/bin'
+      - '/app'
     schedule:
-      interval: 'weekly'
-    # Disable version updates for this repository
-    open-pull-requests-limit: 5
-    allow:
-      - dependency-type: 'production'
+      interval: 'daily'
+    cooldown:
+      default-days: 1
+      semver-major-days: 30
+    groups:
+      npm-production-dependencies:
+        applies-to: version-updates
+        dependency-type: 'production'
+        update-types:
+          - 'minor'
+          - 'patch'
+      npm-development-dependencies:
+        applies-to: version-updates
+        dependency-type: 'development'
+        update-types:
+          - 'minor'
+          - 'patch'
+  - package-ecosystem: 'docker'
+    directory: '/'
+    schedule:
+      interval: 'daily'
+    groups:
+      docker-images:
+        patterns:
+          - '*'
+        update-types:
+          - 'minor'
+          - 'patch'

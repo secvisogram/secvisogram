@@ -155,7 +155,7 @@ function CwecId({
   }
 
   const handleChange = (
-    /** @type {React.SyntheticEvent<Element, Event>} */ _event,
+    /** @type {React.SyntheticEvent<Element, Event> | null} */ _event,
     /** @type {string} */ newValue,
   ) => {
     setInputValue(newValue)
@@ -295,7 +295,7 @@ function CwecName({
   }
 
   const handleChange = (
-    /** @type {React.SyntheticEvent<Element, Event>} */ _event,
+    /** @type {React.SyntheticEvent<Element, Event> | null} */ _event,
     /** @type {string} */ newValue,
   ) => {
     setInputValue(newValue)

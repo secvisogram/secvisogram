@@ -134,6 +134,9 @@
     "failedToLoadFromURL": "Failed to load from URL. The server may be unreachable or the resource cannot be accessed due to CORS restrictions.",
     "invalidJSON": "Failed to parse JSON file."
   },
+  "preview": {
+    "notAvailable": "The document cannot be shown as a preview."
+  },
   "errorScreen": {
     "close": "Close",
     "anErrorOccurred": "anErrorOccurred:",
