@@ -96,10 +96,10 @@
     "raw-loader": "^4.0.2",
     "rolldown": "^1.4.0",
     "tailwindcss": "^3.4.19",
-    "vitest": "^5.1.0",
+    "vitest": "^5.1.2",
     "webpack": "^5.110.3",
-    "webpack-cli": "^7.2.3",
-    "webpack-dev-server": "^6.0.0",
+    "webpack-cli": "^7.3.3",
+    "webpack-dev-server": "^6.2.1",
     "xml2js": "^0.6.2"
   },
   "engines": {
