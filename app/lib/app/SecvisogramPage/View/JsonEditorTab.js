@@ -130,14 +130,23 @@ export default function JsonEditorTab({
     else onUnlockTab()
   }, [parseError, onLockTab, onUnlockTab])
 
+  // Read via ref so that external document changes don't re-run the effect
+  // below with a stale debounced value and overwrite the new document.
+  const stringifiedDocRef = React.useRef(stringifiedDoc)
+  React.useEffect(() => {
+    stringifiedDocRef.current = stringifiedDoc
+  }, [stringifiedDoc])
+
   /**
-   * Replaces the document with the parsed editor input.
+   * Replaces the document with the parsed editor input. Input identical to the
+   * current document is skipped, so that e.g. reloading the saved document does
+   * not mark it as modified.
    */
   React.useEffect(() => {
-    if (!parsedValue.error) {
+    if (!parsedValue.error && debouncedValue !== stringifiedDocRef.current) {
       onChange(parsedValue.result)
     }
-  }, [parsedValue, onChange])
+  }, [parsedValue, debouncedValue, onChange])
 
   React.useEffect(() => {
     if (monaco && editor && debouncedValue) {

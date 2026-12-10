@@ -111,6 +111,34 @@ test.describe('SecvisogramPage / JsonEditorTab', () => {
     )
   })
 
+  test('does not mark an unchanged document as modified', async ({ page }) => {
+    await page.addInitScript(() => {
+      ;(window as any).Cypress = true
+    })
+    await page.route(
+      '/.well-known/appspecific/de.bsi.secvisogram.json',
+      (route) => route.fulfill({ status: 404, json: {} }),
+    )
+    const fileURL = 'https://example.com/test.json'
+    await page.route(fileURL, (route) => route.fulfill({ json: minimalDoc }))
+
+    await page.goto('?tab=SOURCE')
+    await loadDocumentFromUrl(page, fileURL)
+    await expectEditorTitle(page, minimalDoc.document.title)
+
+    // wait longer than the editor's input debounce
+    await page.waitForTimeout(1000)
+    expect(await page.evaluate(() => (window as any).IS_MODIFIED)).toBe(false)
+
+    await page.evaluate(() => {
+      const editor = (window as any).MONACO_EDITOR
+      const value = JSON.parse(editor.getModel().getValue())
+      value.document.title = 'changed'
+      editor.getModel().setValue(JSON.stringify(value, null, 2))
+    })
+    await page.waitForFunction(() => (window as any).IS_MODIFIED === true)
+  })
+
   test('editor updates on file load', async ({ page }) => {
     await page.addInitScript(() => {
       ;(window as any).Cypress = true
