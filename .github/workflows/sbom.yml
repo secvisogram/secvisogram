@@ -11,6 +11,8 @@ permissions:
 jobs:
   spdx:
     name: 'SPDX SBOM generation'
+    # Skip releases of other packages (e.g. editor-v*); only application tags (v*) get an SBOM.
+    if: ${{ github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -23,6 +25,7 @@ jobs:
 
   cyclonedx:
     name: 'CycloneDX SBOM generation'
+    if: ${{ github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
