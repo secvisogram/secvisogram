@@ -13,9 +13,7 @@ describe('secureHrefTests', () => {
       const html = HTMLTemplate2_1({
         document: renderMarkdown(enriched.document),
       })
-      // during HTML generation some characters are being replaced, so they are being replaced here as well
-      const url = test.url.replaceAll('/', '&#x2F;').replaceAll('=', '&#x3D;')
-      const hasHref = html.match(new RegExp(`<a href="${url}">.*</a>`))
+      const hasHref = html.match(new RegExp(`<a href="${test.url}">.*</a>`))
       expect(hasHref !== null).to.equal(test.valid)
     })
   })
