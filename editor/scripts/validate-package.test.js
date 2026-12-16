@@ -45,6 +45,7 @@ for (const missing of [
       validInventory.filter((path) => path !== missing),
     )
     assert.equal(problems.length, 1)
+    assert.match(problems[0], /Missing/)
   })
 }
 
