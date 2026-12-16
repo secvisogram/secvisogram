@@ -18,6 +18,8 @@ env:
 
 jobs:
   build-and-push:
+    # Skip releases of other packages (e.g. editor-v*); only application tags (v*) build the image.
+    if: ${{ github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v') }}
     runs-on: ubuntu-latest
 
     steps:
