@@ -1,0 +1,66 @@
+# Publishes @secvisogram/editor to the public npm registry when an editor release (tag editor-v<version>) is published.
+#
+# npm's Trusted Publisher registration pins this exact file name; do not rename it without re-registering.
+
+name: Editor npm Package
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    # Skip releases of other packages (e.g. the application's v* releases).
+    if: ${{ startsWith(github.event.release.tag_name, 'editor-v') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+          registry-url: https://registry.npmjs.org
+      - name: Check tag against package version
+        id: version
+        run: |
+          semver='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
+          tag_version="${TAG#editor-v}"
+          package_version=$(node -p "require('./editor/package.json').version")
+          if ! [[ "$tag_version" =~ $semver ]]; then
+            echo "Tag $TAG is not of the form editor-v<semver>"
+            exit 1
+          fi
+          if [ "$tag_version" != "$package_version" ]; then
+            echo "Tag $TAG does not match editor/package.json version $package_version"
+            exit 1
+          fi
+          # A version containing "-" is a prerelease and must not become the "latest" dist-tag.
+          if [[ "$package_version" == *-* ]]; then
+            echo "dist_tag=next" >> "$GITHUB_OUTPUT"
+          else
+            echo "dist_tag=latest" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+      # Trusted Publisher (OIDC) needs npm 11.5.1 or newer.
+      - run: npm install --global npm@^11.5.1
+      - run: cd app && npm ci
+      - run: npm run build:editor
+      - name: Validate package
+        run: npm pack --dry-run
+        working-directory: editor
+      - name: Publish package
+        run: |
+          if [ "$DIST_TAG" = "latest" ]; then
+            npm publish
+          else
+            npm publish --tag "$DIST_TAG"
+          fi
+        working-directory: editor
+        env:
+          DIST_TAG: ${{ steps.version.outputs.dist_tag }}
