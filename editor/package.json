@@ -25,6 +25,7 @@
     "access": "public"
   },
   "scripts": {
-    "prepack": "node scripts/check-build-output.js"
+    "prepack": "node scripts/validate-package.js",
+    "test": "node --test \"scripts/**/*.test.js\""
   }
 }
