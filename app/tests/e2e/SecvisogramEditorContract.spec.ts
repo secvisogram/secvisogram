@@ -544,6 +544,144 @@ test.describe('<secvisogram-editor> contract', () => {
     })
   })
 
+  test.describe('autoAssignVulnId', () => {
+    const csaf21 = (vulnerabilities?: unknown[]) => ({
+      document: {
+        category: 'csaf_base',
+        csaf_version: '2.1',
+        title: 'Hosted 2.1 advisory',
+      },
+      ...(vulnerabilities ? { vulnerabilities } : {}),
+    })
+
+    async function openWith(
+      page: Page,
+      autoAssignVulnId: unknown,
+      doc: unknown,
+    ) {
+      const { editor } = await openEditor(page)
+      await editor.evaluate((element, value) => {
+        ;(element as any).autoAssignVulnId = value
+      }, autoAssignVulnId)
+      await writeDoc(editor, doc)
+      if ((doc as any).document.csaf_version === '2.1') {
+        await editor.getByTestId('beta_version-confirm_button').click()
+        await expect(editor.locator('#csafVersionSelect')).toHaveValue('v2.1')
+      }
+      await editor.getByTestId('layer-button-optional').click()
+      return editor
+    }
+
+    // The add button sits in a hover-only menu.
+    const addVulnerability = (editor: Locator) =>
+      editor
+        .getByTestId('menu_entry-/vulnerabilities-add_item_button')
+        .evaluate((element) => (element as HTMLElement).click())
+
+    const dlVulnIdInput = (editor: Locator, index: number) =>
+      editor
+        .getByTestId(`attribute-vulnerabilities-${index}-dl_vuln_id`)
+        .locator('input')
+
+    test('is off by default and leaves dl_vuln_id empty', async ({ page }) => {
+      const editor = await openWith(page, undefined, csaf21())
+
+      await addVulnerability(editor)
+
+      await expect(dlVulnIdInput(editor, 0)).toHaveValue('')
+    })
+
+    for (const value of [false, 'true', 1, null, {}]) {
+      test(`stays off for the value ${JSON.stringify(value)}`, async ({
+        page,
+      }) => {
+        const editor = await openWith(page, value, csaf21())
+
+        await addVulnerability(editor)
+
+        await expect(dlVulnIdInput(editor, 0)).toHaveValue('')
+        expect(
+          await editor.evaluate((element) => (element as any).autoAssignVulnId),
+        ).toBe(false)
+      })
+    }
+
+    test('assigns unique IDs to added vulnerabilities when on', async ({
+      page,
+    }) => {
+      const editor = await openWith(page, true, csaf21())
+
+      await addVulnerability(editor)
+      await expect(dlVulnIdInput(editor, 0)).toHaveValue('VULN-0001')
+      await addVulnerability(editor)
+      await expect(dlVulnIdInput(editor, 1)).toHaveValue('VULN-0002')
+
+      await expect
+        .poll(async () =>
+          (await readDoc(editor)).vulnerabilities.map(
+            (vulnerability: any) => vulnerability.dl_vuln_id,
+          ),
+        )
+        .toEqual(['VULN-0001', 'VULN-0002'])
+      const [first, second] = (await readDoc(editor)).vulnerabilities
+      expect(first.dl_vuln_id).toMatch(/^VULN-[0-9A-Za-z._-]+$/)
+      expect(second.dl_vuln_id).not.toBe(first.dl_vuln_id)
+    })
+
+    test('keeps existing IDs and continues after the highest one', async ({
+      page,
+    }) => {
+      const editor = await openWith(
+        page,
+        true,
+        csaf21([{ dl_vuln_id: 'VULN-0007', cve: 'CVE-2024-0001' }]),
+      )
+
+      await addVulnerability(editor)
+
+      await expect(dlVulnIdInput(editor, 1)).toHaveValue('VULN-0008')
+      const { vulnerabilities } = await readDoc(editor)
+      expect(vulnerabilities[0]).toEqual({
+        dl_vuln_id: 'VULN-0007',
+        cve: 'CVE-2024-0001',
+      })
+    })
+
+    test('lets the user overwrite an assigned ID', async ({ page }) => {
+      const editor = await openWith(page, true, csaf21())
+      await addVulnerability(editor)
+      await expect(dlVulnIdInput(editor, 0)).toHaveValue('VULN-0001')
+
+      await dlVulnIdInput(editor, 0).fill('VULN-MANUAL')
+
+      await expect
+        .poll(async () => (await readDoc(editor)).vulnerabilities[0])
+        .toEqual({ dl_vuln_id: 'VULN-MANUAL' })
+    })
+
+    test('does not touch CSAF 2.0 documents', async ({ page }) => {
+      const editor = await openWith(page, true, csafDocument('2.0', 'Hosted'))
+
+      await addVulnerability(editor)
+
+      await expect(
+        editor.getByTestId('attribute-vulnerabilities-0-cve'),
+      ).toBeAttached()
+      expect(JSON.stringify(await readDoc(editor))).not.toContain('dl_vuln_id')
+    })
+
+    test('can be switched off again', async ({ page }) => {
+      const editor = await openWith(page, true, csaf21())
+      await editor.evaluate((element) => {
+        ;(element as any).autoAssignVulnId = false
+      })
+
+      await addVulnerability(editor)
+
+      await expect(dlVulnIdInput(editor, 0)).toHaveValue('')
+    })
+  })
+
   test.describe('backend inertness', () => {
     test('shows no backend version in About', async ({ page }) => {
       const { editor, externalRequests } = await openEditor(page)

@@ -24,8 +24,14 @@ import sortObjectKeys from './shared/sortObjectKeys.js'
  * @param {{ doc: {} } | null} [props.documentRequest] A document the
  *   embedding page asks to load. Every request object loads its document,
  *   even if it carries the same document as a previous one.
+ * @param {boolean} [props.autoAssignVulnId] Assign a `dl_vuln_id` to each
+ *   vulnerability that is added.
  */
-const SecvisogramPage = ({ host, documentRequest = null }) => {
+const SecvisogramPage = ({
+  host,
+  documentRequest = null,
+  autoAssignVulnId = false,
+}) => {
   const { pushState, location } = React.useContext(HistoryContext)
   const { t } = useTranslation()
   const searchParams = new URL(location.href).searchParams
@@ -125,7 +131,10 @@ const SecvisogramPage = ({ host, documentRequest = null }) => {
     }
   }, [t])
 
-  const editorMode = React.useMemo(() => ({ embedded: !!host }), [host])
+  const editorMode = React.useMemo(
+    () => ({ embedded: !!host, autoAssignVulnId }),
+    [host, autoAssignVulnId],
+  )
 
   return (
     <EditorModeContext.Provider value={editorMode}>

@@ -52,6 +52,8 @@ class SecvisogramEditor extends HTMLElement {
     this._validatorUrl = undefined
     /** @type {string | undefined} */
     this._locale = undefined
+    /** @type {boolean} */
+    this._autoAssignVulnId = false
   }
 
   /**
@@ -98,6 +100,22 @@ class SecvisogramEditor extends HTMLElement {
 
   set validatorUrl(value) {
     this._validatorUrl = value
+    this.render()
+  }
+
+  /**
+   * Whether a `dl_vuln_id` is assigned to each vulnerability that is added.
+   * Only the boolean `true` switches it on; anything else, including
+   * `undefined`, switches it off. Existing values are never overwritten.
+   *
+   * @type {boolean}
+   */
+  get autoAssignVulnId() {
+    return this._autoAssignVulnId
+  }
+
+  set autoAssignVulnId(value) {
+    this._autoAssignVulnId = value === true
     this.render()
   }
 
@@ -174,6 +192,7 @@ class SecvisogramEditor extends HTMLElement {
                 <SecvisogramPage
                   host={this.host}
                   documentRequest={this.documentRequest}
+                  autoAssignVulnId={this._autoAssignVulnId}
                 />
               }
               embedded
