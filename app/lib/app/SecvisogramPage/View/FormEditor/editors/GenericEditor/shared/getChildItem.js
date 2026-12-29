@@ -1,4 +1,8 @@
+import { useContext } from 'react'
+import EditorModeContext from '../../../../../../shared/context/EditorModeContext.js'
+import DocumentEditorContext from '../../../../shared/DocumentEditorContext.js'
 import { useUniqueGroupId } from '../../../shared/fillFieldFunctions.js'
+import { withAutoAssignedVulnId } from '../../../shared/vulnId.js'
 
 function usePrefilledObject() {
   const { uniqueGroupId } = useUniqueGroupId()
@@ -28,6 +32,8 @@ function usePrefilledObject() {
 
 export default function useChildItem() {
   const { getPrefilledObject } = usePrefilledObject()
+  const { autoAssignVulnId } = useContext(EditorModeContext)
+  const { doc, uiSchemaVersion } = useContext(DocumentEditorContext)
 
   /**
    * @param {import('../../../shared/types').Property} property
@@ -35,7 +41,12 @@ export default function useChildItem() {
    */
   const getChildItem = (property, childType) => {
     return childType === 'OBJECT'
-      ? getPrefilledObject(property)
+      ? withAutoAssignedVulnId(getPrefilledObject(property), {
+          enabled: autoAssignVulnId,
+          uiSchemaVersion,
+          fullName: property.fullName,
+          doc,
+        })
       : childType === 'ARRAY'
         ? []
         : childType === 'STRING'
