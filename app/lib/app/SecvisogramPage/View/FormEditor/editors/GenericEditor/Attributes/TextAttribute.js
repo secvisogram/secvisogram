@@ -11,6 +11,7 @@ import Attribute from './shared/Attribute.js'
  * @property {boolean} [readOnly]
  * @property {boolean} [required]
  * @property {unknown} value
+ * @property {React.ReactNode} [children] Rendered below the input.
  */
 
 /** @typedef {import('react').ComponentProps<typeof Attribute>} AttributeProps */
@@ -27,6 +28,7 @@ export default function TextAttribute({
   readOnly = false,
   value,
   disabled,
+  children,
   ...props
 }) {
   const { doc, updateDoc, replaceDoc } = React.useContext(DocumentEditorContext)
@@ -53,6 +55,7 @@ export default function TextAttribute({
           />
         </div>
       </div>
+      {children}
     </Attribute>
   )
 }
