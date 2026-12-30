@@ -790,6 +790,45 @@ test.describe('<secvisogram-editor> contract', () => {
     })
   })
 
+  test.describe('actions linked to a vulnerability', () => {
+    test('adds an action for the dl_vuln_id of a vulnerability', async ({
+      page,
+    }) => {
+      const { editor } = await openEditor(page)
+      await writeDoc(editor, {
+        ...csafDocument('2.1', 'Hosted 2.1 advisory'),
+        vulnerabilities: [{ dl_vuln_id: 'VULN-0001' }],
+      })
+      await editor.getByTestId('beta_version-confirm_button').click()
+      await editor.getByTestId('layer-button-optional').click()
+      await editor.getByTestId('menu_entry-/vulnerabilities').click()
+      await editor.getByTestId('menu_entry-/vulnerabilities/0').click()
+      const addAction = editor.getByTestId(
+        'vulnerabilities-0-dl_vuln_id-addActionButton',
+      )
+
+      await addAction.click()
+
+      await expect(addAction).toHaveCount(0)
+      await expect
+        .poll(async () => (await eventsOf(page, 'csaf-change')).at(-1))
+        .toMatchObject({
+          detail: {
+            doc: {
+              document: {
+                involvement: {
+                  actions: [
+                    { action_id: 'ACT-0001', dl_vuln_ids: ['VULN-0001'] },
+                  ],
+                },
+              },
+              vulnerabilities: [{ dl_vuln_id: 'VULN-0001' }],
+            },
+          },
+        })
+    })
+  })
+
   test.describe('JSON tab', () => {
     const doc = {
       document: {
