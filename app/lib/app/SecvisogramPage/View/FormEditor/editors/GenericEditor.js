@@ -16,6 +16,7 @@ import {
 } from '../shared/fillFieldFunctions.js'
 import ArrayEditor from './GenericEditor/ArrayEditor.js'
 import CSAF21CweAttribute from './GenericEditor/Attributes/csaf_2_1/CweAttribute.js'
+import DlVulnIdAttribute from './GenericEditor/Attributes/csaf_2_1/DlVulnIdAttribute.js'
 import CVSSV2Attribute from './GenericEditor/Attributes/CVSS2Attribute.js'
 import CVSSV3Attribute from './GenericEditor/Attributes/CVSS3Attribute.js'
 import CVSSV4Attribute from './GenericEditor/Attributes/CVSS4Attribute.js'
@@ -307,6 +308,25 @@ export default function Editor({
           value={value || ''}
           property={property}
           disabled={disabled}
+          fillDefaultFunction={fillDefaultFunction}
+        />
+      ))
+    } else if (
+      uiSchemaVersion === 'v2.1' &&
+      property.fullName.join('.') === 'vulnerabilities.dl_vuln_id'
+    ) {
+      return wrapIfSingleton(() => (
+        <DlVulnIdAttribute
+          label={label}
+          description={description}
+          minLength={property.minLength || 0}
+          pattern={property.pattern}
+          placeholder={property.default}
+          instancePath={instancePath}
+          value={value || ''}
+          property={property}
+          disabled={disabled}
+          fillFunction={fillFunction}
           fillDefaultFunction={fillDefaultFunction}
         />
       ))

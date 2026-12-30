@@ -33,6 +33,11 @@
     "loadFromURL": "Load from URL",
     "examples": "Examples"
   },
+  "vulnAction": {
+    "addAction": "Add new action",
+    "selectAction": "Select action",
+    "appliesToAll": "applies to all vulnerabilities, removes this ID"
+  },
   "arrays": {
     "defaultItemName": "Item",
     "acknowledgmentsItemName": "Acknowledgment",
