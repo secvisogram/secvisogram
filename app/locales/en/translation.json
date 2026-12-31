@@ -33,6 +33,9 @@
     "loadFromURL": "Load from URL",
     "examples": "Examples"
   },
+  "dlVulnIdsCombobox": {
+    "noOptions": "No vulnerability has a document-local Vuln ID yet, enter one"
+  },
   "arrays": {
     "defaultItemName": "Item",
     "acknowledgmentsItemName": "Acknowledgment",

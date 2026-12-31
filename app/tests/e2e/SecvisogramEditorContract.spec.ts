@@ -1099,6 +1099,51 @@ test.describe('<secvisogram-editor> contract', () => {
         ),
       ).toBe(0)
     })
+
+    test('lists the dl_vuln_id values inside the editor, not on the host page', async ({
+      page,
+    }) => {
+      const { editor } = await openSizedEditor(page)
+      await writeDoc(editor, {
+        document: {
+          category: 'csaf_security_advisory',
+          csaf_version: '2.1',
+          title: 'Advisory with an action',
+          involvement: {
+            actions: [{ action_id: 'ACT-0001', dl_vuln_ids: [''] }],
+          },
+        },
+        vulnerabilities: [{ dl_vuln_id: 'VULN-0001' }],
+      })
+      await editor.getByTestId('beta_version-confirm_button').click()
+      await editor.getByTestId('layer-button-optional').click()
+      const action = 'menu_entry-/document/involvement/actions'
+      for (const entry of [
+        'menu_entry-/document',
+        'menu_entry-/document/involvement',
+        action,
+        `${action}/0`,
+        `${action}/0/dl_vuln_ids`,
+        `${action}/0/dl_vuln_ids/0`,
+      ]) {
+        await editor.getByTestId(entry).click()
+      }
+
+      await editor
+        .getByTestId('attribute-document-involvement-actions-0-dl_vuln_ids-0')
+        .locator('input')
+        .click()
+
+      await expect(
+        editor.getByRole('option', { name: 'VULN-0001' }),
+      ).toBeVisible()
+      expect(await isNotClipped(editor.getByRole('listbox'))).toBe(true)
+      expect(
+        await page.evaluate(
+          () => document.querySelectorAll('[role=listbox]').length,
+        ),
+      ).toBe(0)
+    })
   })
 
   test.describe('lifecycle', () => {

@@ -16,6 +16,7 @@ import {
 } from '../shared/fillFieldFunctions.js'
 import ArrayEditor from './GenericEditor/ArrayEditor.js'
 import CSAF21CweAttribute from './GenericEditor/Attributes/csaf_2_1/CweAttribute.js'
+import DlVulnIdsItemAttribute from './GenericEditor/Attributes/csaf_2_1/DlVulnIdsItemAttribute.js'
 import CVSSV2Attribute from './GenericEditor/Attributes/CVSS2Attribute.js'
 import CVSSV3Attribute from './GenericEditor/Attributes/CVSS3Attribute.js'
 import CVSSV4Attribute from './GenericEditor/Attributes/CVSS4Attribute.js'
@@ -290,6 +291,17 @@ export default function Editor({
           instancePath={instancePath}
           value={value || ''}
           onCollectIds={collectIds['groupIds']}
+          property={property}
+          disabled={disabled}
+        />
+      ))
+    } else if (uiType === 'STRING_COMBOBOX_VULN_ID') {
+      return wrapIfSingleton(() => (
+        <DlVulnIdsItemAttribute
+          label={property.title || ''}
+          description={description}
+          instancePath={instancePath}
+          value={value || ''}
           property={property}
           disabled={disabled}
         />

@@ -1089,6 +1089,7 @@ export default {
                                   description:
                                     'Contains a token required to identify a vulnerability uniquely in the context of the current document so that it can be referred to from other parts in the document.',
                                   metaData: {
+                                    uiType: 'STRING_COMBOBOX_VULN_ID',
                                     i18n: {
                                       title:
                                         'v2_1.DocumentInvolvementActionsDlVulnIdsItemsTitle',

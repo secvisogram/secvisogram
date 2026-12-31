@@ -6926,6 +6926,7 @@ export default {
     },
   },
   '$.document.involvement.actions.dl_vuln_ids[]': {
+    uiType: 'STRING_COMBOBOX_VULN_ID',
     i18n: {
       title: 'DocumentInvolvementActionsDlVulnIdsItemsTitle',
       description: 'DocumentInvolvementActionsDlVulnIdsItemsDescription',
